@@ -1,128 +1,202 @@
 
 import serial
 import time
+import threading
 
-# Arduino USB serial configuration
+from flask import Blueprint, jsonify
+
+
+# =========================================================
+# ROVER CONFIGURATION
+# =========================================================
+
 ARDUINO_PORT = "/dev/ttyACM0"
-BAUD_RATE = 115200
+ARDUINO_BAUD = 115200
+
+rover_bp = Blueprint("rover", __name__)
 
 arduino = None
+rover_connected = False
+current_command = "S"
 
-def connect_arduino():
+serial_lock = threading.Lock()
+
+
+# =========================================================
+# CONNECT TO ARDUINO
+# =========================================================
+
+def connect_rover():
+
     global arduino
+    global rover_connected
+    global current_command
 
     try:
+
+        if arduino and arduino.is_open:
+            return True
+
         arduino = serial.Serial(
-            port=ARDUINO_PORT,
-            baudrate=BAUD_RATE,
+            ARDUINO_PORT,
+            ARDUINO_BAUD,
             timeout=1
         )
 
-        # UNO resets when the serial connection opens
+        # UNO resets when serial connection opens
         time.sleep(2)
 
         arduino.reset_input_buffer()
 
-        print("Connected to Arduino UNO!")
-        print("Port:", ARDUINO_PORT)
-        print("Baud rate:", BAUD_RATE)
+        arduino.write(b"S\n")
+        arduino.flush()
+
+        current_command = "S"
+        rover_connected = True
 
         return True
 
-    except serial.SerialException as error:
-        print("Arduino connection failed:")
-        print(error)
+    except serial.SerialException:
+
+        arduino = None
+        rover_connected = False
+
         return False
 
 
-def send_command(command):
-    if arduino and arduino.is_open:
-        command = command.strip().upper()
+# =========================================================
+# SEND COMMAND
+# =========================================================
 
-        arduino.write((command + "\n").encode())
-        arduino.flush()
+def send_rover_command(command):
 
-        print("Sent:", command)
+    global current_command
 
-    else:
-        print("Arduino is not connected!")
+    allowed_commands = ["F", "B", "L", "R", "S"]
 
+    if command not in allowed_commands:
+        return False
 
-def read_arduino():
-    if arduino and arduino.is_open:
-        while arduino.in_waiting:
-            message = arduino.readline().decode(
-                "utf-8",
-                errors="ignore"
-            ).strip()
+    with serial_lock:
 
-            if message:
-                print("Arduino:", message)
+        if not rover_connected or arduino is None:
+            return False
 
+        if not arduino.is_open:
+            return False
 
-def main():
+        try:
 
-    if not connect_arduino():
-        return
+            arduino.write(
+                (command + "\n").encode()
+            )
 
-    # Immediately send STOP after connecting
-    send_command("S")
+            arduino.flush()
 
-    print("\nRover USB Controller")
-    print("-------------------")
-    print("F = Forward")
-    print("B = Backward")
-    print("L = Left")
-    print("R = Right")
-    print("S = Stop")
-    print("AUTO = Autonomous mode")
-    print("V:100 = Set speed")
-    print("Q = Quit")
+            current_command = command
 
-    try:
+            return True
 
-        while True:
+        except serial.SerialException:
 
-            read_arduino()
-
-            command = input("\nEnter command: ").strip().upper()
-
-            if command == "Q":
-                send_command("S")
-                break
-
-            elif command in ["F", "B", "L", "R", "S", "AUTO"]:
-                send_command(command)
-
-            elif command.startswith("V:"):
-
-                try:
-                    speed = int(command[2:])
-
-                    if 0 <= speed <= 255:
-                        send_command(command)
-                    else:
-                        print("Speed must be between 0 and 255.")
-
-                except ValueError:
-                    print("Invalid speed format. Example: V:150")
-
-            else:
-                print("Invalid command!")
-
-            time.sleep(0.1)
-
-    except KeyboardInterrupt:
-        print("\nStopping rover...")
-
-    finally:
-
-        if arduino and arduino.is_open:
-            send_command("S")
-            arduino.close()
-
-        print("USB Serial disconnected.")
+            return False
 
 
-if __name__ == "__main__":
-    main()
+# =========================================================
+# DISCONNECT
+# =========================================================
+
+def disconnect_rover():
+
+    global arduino
+    global rover_connected
+    global current_command
+
+    with serial_lock:
+
+        try:
+
+            if arduino and arduino.is_open:
+
+                arduino.write(b"S\n")
+                arduino.flush()
+                arduino.close()
+
+        except serial.SerialException:
+            pass
+
+        arduino = None
+        rover_connected = False
+        current_command = "S"
+
+
+# =========================================================
+# CONNECT ENDPOINT
+# =========================================================
+
+@rover_bp.route("/rover/connect")
+def rover_connect_endpoint():
+
+    if connect_rover():
+
+        return jsonify({
+            "success": True,
+            "status": "ROVER_CONNECTED"
+        })
+
+    return jsonify({
+        "success": False,
+        "status": "ROVER_DISCONNECTED"
+    }), 503
+
+
+# =========================================================
+# COMMAND ENDPOINT
+# =========================================================
+
+@rover_bp.route("/rover/cmd/<command>")
+def rover_command_endpoint(command):
+
+    command = command.upper()
+
+    if command not in ["F", "B", "L", "R", "S"]:
+
+        return jsonify({
+            "success": False,
+            "error": "Invalid command"
+        }), 400
+
+    if send_rover_command(command):
+
+        return jsonify({
+            "success": True,
+            "command": command
+        })
+
+    return jsonify({
+        "success": False,
+        "error": "Rover not connected"
+    }), 503
+
+
+# =========================================================
+# ROVER STATUS
+# =========================================================
+
+@rover_bp.route("/rover/status")
+def rover_status_endpoint():
+
+    return jsonify({
+        "connected": rover_connected,
+        "port": ARDUINO_PORT,
+        "current_command": current_command
+    })
+
+
+# =========================================================
+# REGISTER ROVER ROUTES IN MAIN APP
+# =========================================================
+
+def register_rover(app):
+
+    app.register_blueprint(rover_bp)
