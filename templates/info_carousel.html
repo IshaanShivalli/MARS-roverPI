@@ -1,0 +1,192 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 12px 0;
+  background: transparent;
+  font-family: Arial, sans-serif;
+  overflow: hidden;
+}
+
+.carousel {
+  width: 100%;
+  overflow: hidden;
+}
+
+.track {
+  display: flex;
+  width: max-content;
+  gap: 14px;
+  animation: scroll 32s linear infinite;
+}
+
+.carousel,
+.track,
+.card {
+  pointer-events: none;
+}
+
+.card {
+  width: 285px;
+  min-height: 155px;
+  padding: 17px;
+  border-radius: 17px;
+  color: white;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border: 1px solid rgba(255,255,255,0.14);
+  background: linear-gradient(135deg,#102B48,#17213D);
+  box-shadow: 0 5px 18px rgba(0,0,0,0.25);
+}
+
+.card:nth-child(2) {
+  background: linear-gradient(135deg,#103C3B,#172B40);
+}
+
+.card:nth-child(3) {
+  background: linear-gradient(135deg,#34234D,#182744);
+}
+
+.card:nth-child(4) {
+  background: linear-gradient(135deg,#48301D,#24243C);
+}
+
+.card:nth-child(5) {
+  background: linear-gradient(135deg,#153C52,#20264A);
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tag {
+  font-size: 10px;
+  letter-spacing: 1.2px;
+  color: #8EDCFF;
+  font-weight: bold;
+}
+
+.symbol {
+  font-size: 23px;
+}
+
+h2 {
+  font-size: 18px;
+  margin: 12px 0 7px;
+}
+
+p {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #C9D9E9;
+  margin: 0;
+}
+
+.footer {
+  margin-top: 12px;
+  font-size: 9px;
+  letter-spacing: 1px;
+  color: #82B8D5;
+}
+
+@keyframes scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track {
+    animation: none;
+  }
+}
+</style>
+</head>
+
+<body>
+<div class="carousel">
+  <div class="track" id="track">
+
+    <div class="card">
+      <div class="top">
+        <span class="tag">01 · INTRODUCTION</span>
+        <span class="symbol">🚀</span>
+      </div>
+      <div>
+        <h2>Welcome, Astronaut!</h2>
+        <p>Your personal mission-monitoring dashboard. Keep track of essential spacecraft resources.</p>
+      </div>
+      <div class="footer">YOUR MISSION STARTS HERE</div>
+    </div>
+
+    <div class="card">
+      <div class="top">
+        <span class="tag">02 · RESOURCES</span>
+        <span class="symbol">🛰️</span>
+      </div>
+      <div>
+        <h2>Monitor Resources</h2>
+        <p>Adjust Water, Oxygen and Temperature sliders to simulate changing spacecraft conditions.</p>
+      </div>
+      <div class="footer">RESOURCE MONITORING</div>
+    </div>
+
+    <div class="card">
+      <div class="top">
+        <span class="tag">03 · ARTIFICIAL INTELLIGENCE</span>
+        <span class="symbol">🧠</span>
+      </div>
+      <div>
+        <h2>Meet ORION AI</h2>
+        <p>ORION analyses resource values and generates mission status reports and alerts.</p>
+      </div>
+      <div class="footer">INTELLIGENT ANALYSIS</div>
+    </div>
+
+    <div class="card">
+      <div class="top">
+        <span class="tag">04 · HISTORY</span>
+        <span class="symbol">📊</span>
+      </div>
+      <div>
+        <h2>Mission History</h2>
+        <p>Review previous resource snapshots and compare changes throughout your mission.</p>
+      </div>
+      <div class="footer">MISSION DATA STORAGE</div>
+    </div>
+
+    <div class="card">
+      <div class="top">
+        <span class="tag">05 · CAMERA</span>
+        <span class="symbol">📷</span>
+      </div>
+      <div>
+        <h2>Camera Monitoring</h2>
+        <p>View the ESP32-CAM feed and capture images whenever you need to document your mission.</p>
+      </div>
+      <div class="footer">VISUAL MONITORING</div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const track = document.getElementById("track");
+track.innerHTML += track.innerHTML;
+</script>
+</body>
+</html>

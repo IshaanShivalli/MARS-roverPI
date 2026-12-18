@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#080f1d">
+  <title>Astronaut Resource History</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #080f1d;
+      --panel: #101d30;
+      --panel-2: #17283d;
+      --border: #263a53;
+      --text: #eaf4ff;
+      --muted: #8da5c0;
+      --water: #45d9b0;
+      --oxygen: #55b9ff;
+      --temp: #e8c879;
+      --accent: #55c9ff;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Arial, Helvetica, sans-serif;
+    }
+    body {
+      padding: 14px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .panel {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      max-height: calc(100vh - 28px);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: var(--panel);
+    }
+    .header {
+      flex: 0 0 auto;
+      padding: 17px 16px 13px;
+      border-bottom: 1px solid var(--border);
+      background: linear-gradient(135deg, #142943, #101d30 75%);
+    }
+    .heading-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 17px;
+      letter-spacing: 1.1px;
+      font-weight: 700;
+    }
+    .status {
+      flex: 0 0 auto;
+      padding: 5px 8px;
+      border: 1px solid rgba(69,217,176,.35);
+      border-radius: 20px;
+      color: var(--water);
+      background: rgba(69,217,176,.08);
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: .7px;
+    }
+    .subtitle {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: 1px;
+    }
+    .table-wrap {
+      flex: 1 1 auto;
+      min-height: 0;
+      width: 100%;
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    table {
+      width: 100%;
+      min-width: 570px;
+      border-collapse: collapse;
+      text-align: left;
+    }
+    thead {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      background: var(--panel-2);
+    }
+    th {
+      padding: 12px 10px;
+      color: #a9bfd8;
+      font-size: 9px;
+      letter-spacing: .6px;
+      white-space: nowrap;
+    }
+    td {
+      padding: 13px 10px;
+      border-top: 1px solid rgba(38,58,83,.75);
+      color: var(--text);
+      font-size: 11px;
+      white-space: nowrap;
+    }
+    tbody tr:nth-child(even) { background: rgba(255,255,255,.018); }
+    .day { color: #dceaff; font-weight: 700; }
+    .water { color: var(--water); font-weight: 700; }
+    .oxygen { color: var(--oxygen); font-weight: 700; }
+    .temperature { color: var(--temp); font-weight: 700; }
+    .loss { color: #b7c8dc; }
+    .footer {
+      flex: 0 0 auto;
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 14px;
+      border-top: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--muted);
+      font-size: 10px;
+    }
+    .message {
+      padding: 28px 16px;
+      color: var(--muted);
+      text-align: center;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .error { color: #ff9b9b; }
+    @media (max-width: 380px) {
+      body { padding: 9px; }
+      .panel { max-height: calc(100vh - 18px); }
+      .header { padding: 14px 12px 11px; }
+      h1 { font-size: 15px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="panel">
+    <header class="header">
+      <div class="heading-row">
+        <h1>RESOURCE HISTORY</h1>
+        <span class="status" id="status">WAITING FOR DATA</span>
+      </div>
+      <p class="subtitle">ASTRONAUT LIFE MONITORING · RECENT SNAPSHOTS</p>
+    </header>
+
+    <div class="table-wrap">
+      <table aria-label="Resource history">
+        <thead>
+          <tr>
+            <th>DAY</th>
+            <th>WATER</th>
+            <th>OXYGEN</th>
+            <th>TEMP</th>
+            <th>WATER LOSS</th>
+            <th>O₂ LOSS</th>
+            <th>DAILY LOSS</th>
+          </tr>
+        </thead>
+        <tbody id="historyRows">
+          <tr>
+            <td colspan="7">
+              <div class="message">Waiting for resource history from your Raspberry Pi 5…</div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <footer class="footer">
+      <span id="recordCount">0 records</span>
+      <span>Latest 3 snapshots</span>
+    </footer>
+  </main>
+
+  <script>
+    function valueOrDash(value, suffix) {
+      if (value === null || value === undefined || value === "") return "—";
+      const number = Number(value);
+      return (Number.isFinite(number) ? number : value) + (suffix || "");
+    }
+
+    function parseInput(input) {
+      let current = input;
+      if (typeof current === "string") {
+        current = current.trim();
+        if (!current) return null;
+        current = JSON.parse(current);
+        // Handle double-encoded JSON string if passed as a stringified JSON string
+        if (typeof current === "string") {
+          current = JSON.parse(current);
+        }
+      }
+      return current;
+    }
+
+    function renderHistory(input) {
+      const rowsElement = document.getElementById("historyRows");
+      const statusElement = document.getElementById("status");
+      const countElement = document.getElementById("recordCount");
+
+      try {
+        const payload = parseInput(input);
+        if (!payload || payload.success === false) {
+          throw new Error((payload && payload.error) || "Could not retrieve history.");
+        }
+
+        let records = Array.isArray(payload)
+          ? payload
+          : (payload.history || payload.records || payload.data || []);
+        if (!Array.isArray(records)) records = [];
+
+        records = records.slice(0, 3);
+
+        countElement.textContent = records.length + (records.length === 1 ? " record" : " records");
+        statusElement.textContent = records.length ? "DATA RECEIVED" : "NO RECORDS";
+
+        if (!records.length) {
+          rowsElement.innerHTML =
+            '<tr><td colspan="7"><div class="message">No snapshots found. Save a resource snapshot and refresh history.</div></td></tr>';
+          return;
+        }
+
+        rowsElement.innerHTML = records.map(function (r) {
+          const row = r || {};
+          return `
+            <tr>
+              <td class="day">${valueOrDash(row.day)}</td>
+              <td class="water">${valueOrDash(row.water, "%")}</td>
+              <td class="oxygen">${valueOrDash(row.oxygen, "%")}</td>
+              <td class="temperature">${valueOrDash(row.temperature, "°C")}</td>
+              <td class="loss">${valueOrDash(row.water_loss, "%")}</td>
+              <td class="loss">${valueOrDash(row.oxygen_loss, "%")}</td>
+              <td class="loss">${valueOrDash(row.daily_loss, "%")}</td>
+            </tr>`;
+        }).join("");
+      } catch (error) {
+        statusElement.textContent = "DATA ERROR";
+        countElement.textContent = "0 records";
+        rowsElement.innerHTML =
+          '<tr><td colspan="7"><div class="message error">' +
+          String(error.message || error) +
+          '</div></td></tr>';
+      }
+    }
+
+    window.renderHistory = renderHistory;
+  </script>
+</body>
+</html>
