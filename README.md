@@ -66,39 +66,88 @@ Update these values in the source files for your hardware:
 | Arduino serial port | `/dev/ttyACM0` | `rover.py` |
 | Arduino baud rate | `115200` | `rover.py` |
 
-## Prerequisites
+## Installation
 
-### Python
+The following steps install and run the project on a Raspberry Pi or compatible Linux computer.
 
-Use Python 3.10 or newer. Install the Python packages:
+### 1. Install system packages
 
 ```bash
-cd /home/homepi/Desktop/spacepod
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-pip install pyserial
+sudo apt update
+sudo apt install -y python3 python3-venv python3-pip git cmake build-essential
 ```
 
-`pyserial` is used by `rover.py` and is not currently listed in `requirements.txt`.
+### 2. Clone the project
 
-### llama.cpp
+```bash
+cd ~
+git clone https://github.com/IshaanShivalli/MARS-roverPI.git
+cd MARS-roverPI
+```
 
-The application searches for `llama-server` in `PATH`, `/usr/local/bin`, `/usr/bin`, or these directories:
+### 3. Create a Python environment
+
+Use Python 3.10 or newer:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install flask requests pyserial
+```
+
+### 4. Install llama.cpp
+
+Build llama.cpp so `llama-server` is available:
+
+```bash
+cd ~
+git clone https://github.com/ggerganov/llama.cpp.git
+cd llama.cpp
+cmake -B build
+cmake --build build --config Release -j
+sudo ln -sf "$PWD/build/bin/llama-server" /usr/local/bin/llama-server
+llama-server --version
+```
+
+The application also searches for `llama-server` in `/usr/bin` and these directories:
 
 ```text
 ~/llama.cpp/build/bin/llama-server
 ~/Desktop/llama.cpp/build/bin/llama-server
 ```
 
-Build or install llama.cpp and ensure `llama-server` is executable. The bundled model is loaded from `models/qwen2.5-1.5b-instruct-q4_k_m.gguf`.
+### 5. Add the local AI model
+
+Create the `models` directory and place the GGUF model in it:
+
+```bash
+cd ~/MARS-roverPI
+mkdir -p models
+cp /path/to/qwen2.5-1.5b-instruct-q4_k_m.gguf models/
+```
+
+The model must exist at:
+
+```text
+models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+```
+
+### 6. Configure the hardware
+
+Before starting the server, update the defaults to match your devices:
+
+- Set the ESP32-CAM IP in `cam.py`.
+- Set the Arduino serial port and baud rate in `rover.py`.
+- Set the `llama-server` model path or port if you changed the defaults in `app.py`.
+- Ensure the Arduino is connected over USB and accessible as the configured serial port.
 
 ## Run
 
 Start the server:
 
 ```bash
-cd /home/homepi/Desktop/spacepod
+cd ~/MARS-roverPI
 source .venv/bin/activate
 python3 app.py
 ```

@@ -6,11 +6,9 @@ from flask import request, jsonify
 
 
 def register_voice(app):
-    DB_PATH = os.path.join(
-        os.path.dirname(os.path.abspath(__file__)),
-        "spacepod_history.db"
-    )
-
+    DB_DIR = os.path.join(os.path.dirname(__file__), "db")
+    DB_PATH = os.path.join(DB_DIR, "spacepod_history.db")
+    
     ORION_URL = "http://127.0.0.1:8080/v1/chat/completions"
     AI_MODEL = "Qwen 2.5 1.5B"
     AI_PROVIDER = "ORION"

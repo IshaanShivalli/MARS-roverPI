@@ -1,202 +1,143 @@
-
-import serial
-import time
+import os
 import threading
 
+import serial
 from flask import Blueprint, jsonify
 
 
-# =========================================================
-# ROVER CONFIGURATION
-# =========================================================
-
-ARDUINO_PORT = "/dev/ttyACM0"
-ARDUINO_BAUD = 115200
-
 rover_bp = Blueprint("rover", __name__)
 
-arduino = None
+ROVER_PORT = os.environ.get("ROVER_PORT", "/dev/ttyACM0")
+ROVER_BAUD_RATE = int(os.environ.get("ROVER_BAUD_RATE", "115200"))
+VALID_COMMANDS = {"F", "B", "L", "R", "S"}
+
+rover_lock = threading.RLock()
+rover_serial = None
 rover_connected = False
 current_command = "S"
 
-serial_lock = threading.Lock()
-
-
-# =========================================================
-# CONNECT TO ARDUINO
-# =========================================================
 
 def connect_rover():
+    global rover_serial, rover_connected
 
-    global arduino
-    global rover_connected
-    global current_command
+    with rover_lock:
+        if rover_connected and rover_serial is not None:
+            return True, "Rover already connected."
 
-    try:
-
-        if arduino and arduino.is_open:
-            return True
-
-        arduino = serial.Serial(
-            ARDUINO_PORT,
-            ARDUINO_BAUD,
-            timeout=1
-        )
-
-        # UNO resets when serial connection opens
-        time.sleep(2)
-
-        arduino.reset_input_buffer()
-
-        arduino.write(b"S\n")
-        arduino.flush()
-
-        current_command = "S"
-        rover_connected = True
-
-        return True
-
-    except serial.SerialException:
-
-        arduino = None
-        rover_connected = False
-
-        return False
-
-
-# =========================================================
-# SEND COMMAND
-# =========================================================
-
-def send_rover_command(command):
-
-    global current_command
-
-    allowed_commands = ["F", "B", "L", "R", "S"]
-
-    if command not in allowed_commands:
-        return False
-
-    with serial_lock:
-
-        if not rover_connected or arduino is None:
-            return False
-
-        if not arduino.is_open:
-            return False
+        if rover_serial is not None:
+            try:
+                rover_serial.close()
+            except serial.SerialException:
+                pass
+            rover_serial = None
 
         try:
-
-            arduino.write(
-                (command + "\n").encode()
+            rover_serial = serial.Serial(
+                ROVER_PORT,
+                ROVER_BAUD_RATE,
+                timeout=1,
+                write_timeout=1
             )
+            rover_connected = True
+            return True, "Rover connected."
+        except (serial.SerialException, OSError) as error:
+            rover_serial = None
+            rover_connected = False
+            return False, str(error)
 
-            arduino.flush()
-
-            current_command = command
-
-            return True
-
-        except serial.SerialException:
-
-            return False
-
-
-# =========================================================
-# DISCONNECT
-# =========================================================
 
 def disconnect_rover():
+    global rover_serial, rover_connected
 
-    global arduino
-    global rover_connected
-    global current_command
-
-    with serial_lock:
-
-        try:
-
-            if arduino and arduino.is_open:
-
-                arduino.write(b"S\n")
-                arduino.flush()
-                arduino.close()
-
-        except serial.SerialException:
-            pass
-
-        arduino = None
+    with rover_lock:
+        if rover_serial is not None:
+            try:
+                rover_serial.close()
+            except serial.SerialException:
+                pass
+        rover_serial = None
         rover_connected = False
-        current_command = "S"
 
 
-# =========================================================
-# CONNECT ENDPOINT
-# =========================================================
-
-@rover_bp.route("/rover/connect")
-def rover_connect_endpoint():
-
-    if connect_rover():
-
-        return jsonify({
-            "success": True,
-            "status": "ROVER_CONNECTED"
-        })
+@rover_bp.route("/rover/status", methods=["GET"])
+def rover_status():
+    with rover_lock:
+        connected = rover_connected
+        command = current_command
 
     return jsonify({
-        "success": False,
-        "status": "ROVER_DISCONNECTED"
-    }), 503
-
-
-# =========================================================
-# COMMAND ENDPOINT
-# =========================================================
-
-@rover_bp.route("/rover/cmd/<command>")
-def rover_command_endpoint(command):
-
-    command = command.upper()
-
-    if command not in ["F", "B", "L", "R", "S"]:
-
-        return jsonify({
-            "success": False,
-            "error": "Invalid command"
-        }), 400
-
-    if send_rover_command(command):
-
-        return jsonify({
-            "success": True,
-            "command": command
-        })
-
-    return jsonify({
-        "success": False,
-        "error": "Rover not connected"
-    }), 503
-
-
-# =========================================================
-# ROVER STATUS
-# =========================================================
-
-@rover_bp.route("/rover/status")
-def rover_status_endpoint():
-
-    return jsonify({
-        "connected": rover_connected,
-        "port": ARDUINO_PORT,
-        "current_command": current_command
+        "success": True,
+        "connected": connected,
+        "port": ROVER_PORT,
+        "baud": ROVER_BAUD_RATE,
+        "current_command": command
     })
 
 
-# =========================================================
-# REGISTER ROVER ROUTES IN MAIN APP
-# =========================================================
+@rover_bp.route("/rover/connect", methods=["GET"])
+def rover_connect():
+    connected, message = connect_rover()
+    return jsonify({
+        "success": connected,
+        "connected": connected,
+        "message": message,
+        "port": ROVER_PORT,
+        "baud": ROVER_BAUD_RATE
+    }), 200 if connected else 503
+
+
+def rover_command(command):
+    global current_command, rover_connected
+
+    command = command.upper()
+    if command not in VALID_COMMANDS:
+        return jsonify({
+            "success": False,
+            "error": "Invalid rover command."
+        }), 400
+
+    with rover_lock:
+        if not rover_connected or rover_serial is None:
+            connected, message = connect_rover()
+            if not connected:
+                return jsonify({
+                    "success": False,
+                    "connected": False,
+                    "error": message
+                }), 503
+
+        try:
+            rover_serial.write(command.encode("ascii"))
+            current_command = command
+        except (serial.SerialException, OSError) as error:
+            rover_connected = False
+            return jsonify({
+                "success": False,
+                "connected": False,
+                "error": str(error)
+            }), 503
+
+    return jsonify({
+        "success": True,
+        "connected": True,
+        "command": command
+    })
+
+
+@rover_bp.route("/rover/cmd/<command>", methods=["GET"])
+def rover_command_route(command):
+    return rover_command(command)
+
+
+@rover_bp.route("/cmd/<command>", methods=["GET"])
+def rover_command_legacy(command):
+    return rover_command(command)
+
 
 def register_rover(app):
-
     app.register_blueprint(rover_bp)
+    app.logger.info(
+        "Registered rover routes (port=%s, baud=%s)",
+        ROVER_PORT,
+        ROVER_BAUD_RATE
+    )
